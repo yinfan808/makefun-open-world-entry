@@ -3,7 +3,7 @@
 // silhouette you can recognise from across the map. All procedural canvas —
 // no image files, no network.
 
-import { WORLD, ROADS, RIVER, LANDMARKS, DOCKS, biomeAt, isWater, hash2 } from './world-map-and-landmarks.js';
+import { WORLD, ROADS, RIVER, LANDMARKS, DOCKS, BRIDGES, biomeAt, isWater, hash2, trimmedRoute } from './world-map-and-landmarks.js';
 import { HOUSES, STALLS } from './decor-and-colliders.js';
 import { SHARD_SPOTS, SIGNPOSTS } from './quests-npcs-and-discovery.js';
 
@@ -73,7 +73,7 @@ export function drawRoadsAndRoute(ctx, cam, state, t) {
   strokePath(ctx, cam, RIVER, 66, 'rgba(46,134,171,0.85)');
   strokePath(ctx, cam, RIVER, 46, 'rgba(80,170,205,0.8)');
   // Bridges where the farm road crosses the river.
-  for (const [bx, by, a] of [[2300, 1600, 0.5], [2480, 1080, -0.4]]) {
+  for (const bridge of BRIDGES) { const [bx, by, a] = [bridge.x, bridge.y, bridge.angle];
     ctx.save(); ctx.translate(bx - cam.x, by - cam.y); ctx.rotate(a);
     ctx.fillStyle = '#8a5a33'; ctx.fillRect(-70, -30, 140, 60);
     ctx.fillStyle = '#a06a3c';
@@ -92,7 +92,7 @@ export function drawRoadsAndRoute(ctx, cam, state, t) {
   // The golden route ribbon: animated dashes from you to the objective.
   const quest = state.quest;
   if (quest && quest.route.length > 1 && state.started) {
-    const fromPlayer = [[state.player.x, state.player.y], ...quest.route.slice(1)];
+    const fromPlayer = trimmedRoute(state.player, quest.route);
     strokePath(ctx, cam, fromPlayer, 10, 'rgba(90,50,0,0.35)');
     ctx.lineDashOffset = -t * 60;
     strokePath(ctx, cam, fromPlayer, 6, '#ffd23f', [16, 14]);

@@ -4,7 +4,7 @@
 // game director: input, movement and collision, quest logic, creatures,
 // day cycle and weather, camera, and the depth-sorted render pass.
 
-import { WORLD, LANDMARKS, isWater, onDock, biomeAt, distToPolyline, ROADS } from './world-map-and-landmarks.js';
+import { WORLD, LANDMARKS, isWater, onDock, onBridge, biomeAt, distToPolyline, ROADS } from './world-map-and-landmarks.js';
 import { buildDecor } from './decor-and-colliders.js';
 import { QUESTS, NPCS, SHARD_SPOTS, freshSlimes, freshDeer } from './quests-npcs-and-discovery.js';
 import {
@@ -61,6 +61,7 @@ function advanceQuest() {
   if (done.reward) toast(`✦ ${done.reward}`, 4.6);
   sfx.quest();
   state.questIndex = Math.min(state.questIndex + 1, QUESTS.length - 1);
+  if (state.quest.id === 'gather-shards' && state.shardCount >= 5) { advanceQuest(); return; }
   if (state.quest.id === 'festival') { /* sailing home */ }
   if (state.questIndex >= QUESTS.length - 1 && done.id === 'festival') {
     state.finished = true;
@@ -71,8 +72,11 @@ function advanceQuest() {
 // ---- movement & collision -------------------------------------------------
 function blocked(x, y, mode) {
   if (x < 50 || y < 50 || x > WORLD.w - 50 || y > WORLD.h - 50) return true;
-  const water = isWater(x, y) && !onDock(x, y);
-  if (mode === 'boat') return !isWater(x, y) && !onDock(x, y);
+  const water = isWater(x, y) && !onDock(x, y) && !onBridge(x, y);
+  if (mode === 'boat') {
+    if (!isWater(x, y) && !onDock(x, y)) return true;
+    return decor.colliders.some((c) => Math.hypot(x - c.x, y - c.y) < c.r * 0.6);
+  }
   if (water) return true;
   for (const c of decor.colliders) {
     if (Math.hypot(x - c.x, y - c.y) < c.r * 0.72 + 12) return true;
@@ -123,8 +127,10 @@ function movePlayer(dt) {
     }
     const nx = vehicle.x + Math.cos(vehicle.angle) * vehicle.speed * dt;
     const ny = vehicle.y + Math.sin(vehicle.angle) * vehicle.speed * dt;
-    if (!blocked(nx, ny, p.mode)) { vehicle.x = nx; vehicle.y = ny; }
-    else vehicle.speed *= 0.4;
+    let slid = false;
+    if (!blocked(nx, vehicle.y, p.mode)) { vehicle.x = nx; slid = true; }
+    if (!blocked(vehicle.x, ny, p.mode)) { vehicle.y = ny; slid = true; }
+    if (!slid) vehicle.speed *= 0.4;
     if (p.mode === 'cart') vehicle.wheel += vehicle.speed * dt * 0.05;
     p.x = vehicle.x; p.y = vehicle.y; p.angle = vehicle.angle;
     p.dir = Math.cos(vehicle.angle) >= 0 ? 1 : -1;
@@ -136,18 +142,21 @@ function movePlayer(dt) {
 function nearestInteract() {
   const p = state.player;
   if (p.mode === 'boat') {
-    return onDock(p.x, p.y) || !isWater(p.x + Math.cos(p.angle) * 90, p.y + Math.sin(p.angle) * 90)
-      ? { kind: 'leave-boat', label: 'Step ashore' } : null;
+    let shoreNear = onDock(p.x, p.y);
+    for (let a = 0; a < Math.PI * 2 && !shoreNear; a += Math.PI / 8) {
+      shoreNear = !isWater(p.x + Math.cos(a) * 130, p.y + Math.sin(a) * 130);
+    }
+    return shoreNear ? { kind: 'leave-boat', label: 'Step ashore' } : null;
   }
   if (p.mode === 'cart') return { kind: 'leave-cart', label: 'Hop off the wind-cart' };
+  if (state.quest.id === 'ring-pinewatch' && Math.hypot(p.x - 900, p.y - 760) < 170) return { kind: 'bell', label: 'Ring the Pinewatch bell 🔔' };
+  if (state.quest.id === 'sunken-clapper' && !state.clapperTaken && Math.hypot(p.x - 3060, p.y - 1826) < 170) return { kind: 'clapper', label: 'Take the bronze clapper' };
+  if (state.quest.id === 'light-beacon' && Math.hypot(p.x - 3380, p.y - 620) < 210) return { kind: 'beacon', label: 'Fit the clapper & light the beacon ✦' };
+  if (Math.hypot(p.x - state.boat.x, p.y - state.boat.y) < 175) return { kind: 'board-boat', label: 'Board the sailboat ⛵' };
+  if (Math.hypot(p.x - state.cart.x, p.y - state.cart.y) < 125) return { kind: 'board-cart', label: 'Ride the wind-cart 🛒' };
   for (const npc of NPCS) {
     if (Math.hypot(p.x - npc.x, p.y - npc.y) < 92) return { kind: 'npc', npc, label: `Talk to ${npc.name.split(' ·')[0]}` };
   }
-  if (Math.hypot(p.x - state.boat.x, p.y - state.boat.y) < 120) return { kind: 'board-boat', label: 'Board the sailboat ⛵' };
-  if (Math.hypot(p.x - state.cart.x, p.y - state.cart.y) < 110) return { kind: 'board-cart', label: 'Ride the wind-cart 🛒' };
-  if (state.quest.id === 'ring-pinewatch' && Math.hypot(p.x - 900, p.y - 760) < 150) return { kind: 'bell', label: 'Ring the Pinewatch bell 🔔' };
-  if (state.quest.id === 'sunken-clapper' && !state.clapperTaken && Math.hypot(p.x - 3060, p.y - 1826) < 150) return { kind: 'clapper', label: 'Take the bronze clapper' };
-  if (state.quest.id === 'light-beacon' && Math.hypot(p.x - 3380, p.y - 620) < 190) return { kind: 'beacon', label: 'Fit the clapper & light the beacon ✦' };
   return null;
 }
 
@@ -158,6 +167,7 @@ function interact() {
     npc.line += 1;
     if (npc.line >= npc.lines.length) {
       state.dialogue = null;
+      if (npc.id === 'mara') { state.hearts = 5; toast('♥ Mara tops up your lantern — and your hearts.'); }
       if (npc.id === 'mara' && state.quest.id === 'meet-mara') advanceQuest();
     }
     return;
@@ -166,11 +176,12 @@ function interact() {
   if (!act) return;
   const p = state.player;
   if (act.kind === 'npc') { state.dialogue = { ...act.npc, line: 0 }; }
-  else if (act.kind === 'board-boat') { p.mode = 'boat'; p.x = state.boat.x; p.y = state.boat.y; sfx.splash(); toast('⛵ Under sail! WASD to steer — Mirror Lake is yours.'); }
+  else if (act.kind === 'board-boat') { p.mode = 'boat'; state.boat.speed = 0; p.x = state.boat.x; p.y = state.boat.y; sfx.splash(); toast('⛵ Under sail! WASD to steer — south, then east along the coast.'); }
   else if (act.kind === 'leave-boat') {
     p.mode = 'foot';
     // Step onto the nearest dry point beside the boat.
-    outer: for (let r = 70; r < 260; r += 26) {
+    state.boat.speed = 0;
+    outer: for (let r = 60; r < 175; r += 18) {
       for (let a = 0; a < Math.PI * 2; a += 0.4) {
         const x = state.boat.x + Math.cos(a) * r, y = state.boat.y + Math.sin(a) * r;
         if (!isWater(x, y) && !blocked(x, y, 'foot')) { p.x = x; p.y = y; break outer; }
@@ -178,8 +189,16 @@ function interact() {
     }
     sfx.splash();
   }
-  else if (act.kind === 'board-cart') { p.mode = 'cart'; p.x = state.cart.x; p.y = state.cart.y; toast('🛒 The sail catches the wind. Roads are fastest!'); }
-  else if (act.kind === 'leave-cart') { p.mode = 'foot'; p.x = state.cart.x + 60; p.y = state.cart.y + 40; }
+  else if (act.kind === 'board-cart') { p.mode = 'cart'; state.cart.speed = 0; p.x = state.cart.x; p.y = state.cart.y; toast('🛒 The sail catches the wind. Roads are fastest!'); }
+  else if (act.kind === 'leave-cart') {
+    p.mode = 'foot'; state.cart.speed = 0;
+    outer2: for (let r = 56; r < 150; r += 16) {
+      for (let a = 0; a < Math.PI * 2; a += 0.4) {
+        const x = state.cart.x + Math.cos(a) * r, y = state.cart.y + Math.sin(a) * r;
+        if (!blocked(x, y, 'foot')) { p.x = x; p.y = y; break outer2; }
+      }
+    }
+  }
   else if (act.kind === 'bell') { state.bellSwing = 1; sfx.bell(); banner('🔔 Pinewatch rings', 'Across the lake, something ancient answers.'); advanceQuest(); }
   else if (act.kind === 'clapper') { state.clapperTaken = true; sfx.bell(); banner('The Bronze Clapper', 'Heavy, green and still warm from the deep.'); advanceQuest(); }
   else if (act.kind === 'beacon') {
@@ -269,13 +288,16 @@ function update(dt) {
       const a = Math.atan2(slime.homeY - slime.y, slime.homeX - slime.x);
       slime.x += Math.cos(a) * 26 * dt; slime.y += Math.sin(a) * 26 * dt;
     }
-    if (d < 52 && state.hurtCd <= 0 && p.mode === 'foot') {
+    if (d < 52 && state.hurtCd <= 0 && p.mode === 'foot' && !state.dialogue && !state.mapOpen) {
       state.hurtCd = 1.1; state.hearts -= 1; sfx.hurt();
       const a = Math.atan2(p.y - slime.y, p.x - slime.x);
       p.x += Math.cos(a) * 66; p.y += Math.sin(a) * 66;
       if (state.hearts <= 0) {
         state.hearts = 5; p.x = 640; p.y = 2140; p.mode = 'foot';
-        banner('Mara fishes you out', '“The vale is kind. Try again, keeper.”');
+        state.dialogue = null; state.mapOpen = false;
+        state.boat.x = 500; state.boat.y = 2280; state.boat.angle = 0.9; state.boat.speed = 0;
+        state.cart.x = 1420; state.cart.y = 1680; state.cart.speed = 0;
+        banner('Mara fishes you out', '“The vale is kind. Your boat is back at the dock.”');
       } else toast(`💔 Ouch! ${state.hearts} hearts left — Space to swing back.`);
     }
   }
@@ -502,6 +524,7 @@ function startGame() {
 function stageShot(name) {
   state.started = true;
   state.weather = 'clear';
+  state.hurtCd = 9999;
   if (name === 'harbour') {
     state.questIndex = 1; state.shardCount = 2; state.shards[4] = state.shards[7] = true;
     state.coins = 6; state.timeOfDay = 0.42; state.zoom = 0.85;
@@ -516,16 +539,15 @@ function stageShot(name) {
     state.mapOpen = true;
   } else if (name === 'ruins') {
     state.questIndex = 3; state.shardCount = 11; state.coins = 24; state.timeOfDay = 0.76;
-    state.player.x = 3090; state.player.y = 1945; state.player.angle = -0.9; state.player.dir = 1; state.player.walk = 1.4;
+    state.player.x = 3160; state.player.y = 1965; state.player.angle = -0.9; state.player.dir = 1; state.player.walk = 1.4;
     state.boat.x = 2900; state.boat.y = 2010; state.boat.angle = -0.5; state.zoom = 0.85;
     state.discovered = new Set(['harbour', 'market', 'farm', 'tower', 'grove', 'crystal', 'ruins']);
     banner('🔔 Sunken Bell Ruins', 'A drowned chapel on an island in Mirror Lake.');
   } else if (name === 'beacon') {
     state.questIndex = 4; state.shardCount = 14; state.coins = 31; state.timeOfDay = 0.835;
     state.clapperTaken = true; state.beaconLit = true;
-    state.player.mode = 'boat';
-    state.boat.x = 2980; state.boat.y = 1240; state.boat.angle = -0.85; state.boat.speed = 200; state.zoom = 0.8;
-    state.player.x = state.boat.x; state.player.y = state.boat.y; state.player.angle = -0.85;
+    state.boat.x = 3170; state.boat.y = 960; state.boat.angle = -0.85; state.zoom = 0.7;
+    state.player.x = 3310; state.player.y = 790; state.player.angle = -1.2; state.player.dir = 1; state.player.walk = 1.2;
     state.discovered = new Set(LANDMARKS.map((l) => l.id));
     banner('✦ Beacon Lighthouse', 'The great beacon, lit again at dusk.');
   }

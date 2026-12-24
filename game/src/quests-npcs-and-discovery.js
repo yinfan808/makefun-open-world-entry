@@ -43,7 +43,7 @@ export const QUESTS = [
     id: 'festival', title: 'Lantern Festival',
     text: 'Return to Lantern Harbour for the festival.',
     target: { x: 640, y: 2080 }, place: 'Lantern Harbour',
-    route: [[3380, 620], [2480, 720], [1620, 1080], [1220, 1640], [900, 1960], [640, 2080]],
+    route: [[3380, 620], [3220, 1200], [3060, 1950], [2920, 2420], [2000, 2640], [900, 2560], [640, 2080]],
     reward: 'Paper lanterns rise over the bay. You did that.',
   },
   {

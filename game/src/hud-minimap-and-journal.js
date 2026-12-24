@@ -4,7 +4,7 @@
 // The minimap terrain is pre-rendered once from the same biome function the
 // ground uses, so the map always matches the world.
 
-import { WORLD, ROADS, RIVER, LANDMARKS, biomeAt, isWater } from './world-map-and-landmarks.js';
+import { WORLD, ROADS, RIVER, LANDMARKS, biomeAt, isWater, trimmedRoute } from './world-map-and-landmarks.js';
 
 const MAP_TINT = {
   meadow: '#8fd45e', pinewood: '#4e9a51', grove: '#7ecb82', farm: '#c2e07a',
@@ -70,8 +70,7 @@ export function drawMinimap(ctx, state, view, t) {
     ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
     ctx.lineDashOffset = -t * 22;
     ctx.beginPath();
-    ctx.moveTo(sx(state.player.x), sy(state.player.y));
-    quest.route.slice(1).forEach(([rx, ry]) => ctx.lineTo(sx(rx), sy(ry)));
+    trimmedRoute(state.player, quest.route).forEach(([rx, ry], i) => (i ? ctx.lineTo(sx(rx), sy(ry)) : ctx.moveTo(sx(rx), sy(ry))));
     ctx.stroke(); ctx.setLineDash([]);
     const [tx, ty] = quest.route[quest.route.length - 1];
     ctx.fillStyle = '#ffd23f';
@@ -129,9 +128,9 @@ export function drawJournal(ctx, state, view, t) {
   ctx.fillStyle = '#95d5b2';
   ctx.beginPath(); ctx.roundRect(196, 200, 92 * state.stamina, 11, 6); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 17px system-ui';
-  ctx.fillText(`◆ ${state.shardCount}/24`, 300, 214);
+  ctx.fillText(`◆ ${state.shardCount}/24`, 290, 214);
   ctx.fillStyle = '#ffd23f';
-  ctx.fillText(`● ${state.coins}`, 356, 214);
+  ctx.font = 'bold 15px system-ui'; ctx.fillText(`● ${state.coins}`, 362, 214);
   // Compass with landmark ticks.
   const cw = 340, cx = view.w / 2 - cw / 2;
   panel(ctx, cx, 14, cw, 40, 20);
@@ -210,7 +209,7 @@ export function drawJournal(ctx, state, view, t) {
 export function drawFullMap(ctx, state, view, t) {
   ctx.fillStyle = 'rgba(10,24,32,0.72)';
   ctx.fillRect(0, 0, view.w, view.h);
-  const w = Math.min(view.w - 120, (view.h - 150) * (WORLD.w / WORLD.h));
+  const w = Math.min(view.w - 120, (view.h - 200) * (WORLD.w / WORLD.h));
   const h = w * (WORLD.h / WORLD.w);
   const x = (view.w - w) / 2, y = (view.h - h) / 2 + 18;
   // Parchment frame.
@@ -227,12 +226,12 @@ export function drawFullMap(ctx, state, view, t) {
   const quest = state.quest;
   if (quest && quest.route.length > 1) {
     ctx.strokeStyle = 'rgba(138,90,0,0.55)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(sx(state.player.x), sy(state.player.y));
-    quest.route.slice(1).forEach(([rx, ry]) => ctx.lineTo(sx(rx), sy(ry))); ctx.stroke();
+    ctx.beginPath();
+    trimmedRoute(state.player, quest.route).forEach(([rx, ry], i) => (i ? ctx.lineTo(sx(rx), sy(ry)) : ctx.moveTo(sx(rx), sy(ry)))); ctx.stroke();
     ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5; ctx.setLineDash([14, 11]);
     ctx.lineDashOffset = -t * 36;
-    ctx.beginPath(); ctx.moveTo(sx(state.player.x), sy(state.player.y));
-    quest.route.slice(1).forEach(([rx, ry]) => ctx.lineTo(sx(rx), sy(ry))); ctx.stroke();
+    ctx.beginPath();
+    trimmedRoute(state.player, quest.route).forEach(([rx, ry], i) => (i ? ctx.lineTo(sx(rx), sy(ry)) : ctx.moveTo(sx(rx), sy(ry)))); ctx.stroke();
     ctx.setLineDash([]);
   }
   ctx.restore();

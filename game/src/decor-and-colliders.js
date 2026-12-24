@@ -42,6 +42,13 @@ export function buildDecor() {
   const items = [];
   const colliders = HOUSES.map((h) => ({ x: h.x, y: h.y, r: Math.max(h.w, h.h) * 0.52 }));
   STALLS.forEach((s) => colliders.push({ x: s.x, y: s.y, r: 44 }));
+  // Landmark silhouettes are solid too: tower, lighthouse, windmill, peak,
+  // fountain, mother tree, crystal cluster and the sunken bell.
+  colliders.push(
+    { x: 900, y: 760, r: 58 }, { x: 3380, y: 620, r: 58 }, { x: 2270, y: 2020, r: 52 },
+    { x: 1850, y: 380, r: 190 }, { x: 1220, y: 1640, r: 48 }, { x: 1620, y: 1080, r: 44 },
+    { x: 2480, y: 720, r: 62 }, { x: 3060, y: 1760, r: 62 },
+  );
 
   // Trees by biome: pines in the north, oaks in meadows, blossom in the grove.
   for (let i = 0; i < 900; i++) {

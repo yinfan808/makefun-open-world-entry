@@ -86,7 +86,27 @@ export const DOCKS = [
   { x: 2920, y: 1980, w: 220, h: 48, angle: -0.5, name: 'ruins jetty' },
   { x: 3260, y: 880, w: 200, h: 46, angle: 0.9, name: 'lighthouse pier' },
 ];
-export const onDock = (x, y) => DOCKS.some((d) => Math.hypot(x - d.x, y - d.y) < d.w / 2);
+export const onDock = (x, y) => DOCKS.some((d) => Math.hypot(x - d.x, y - d.y) < d.w * 0.4);
+
+// Plank bridges where roads cross the river: walkable over water.
+export const BRIDGES = [{ x: 2240, y: 1500, angle: 0.5 }, { x: 2385, y: 2115, angle: -0.35 }];
+export const onBridge = (x, y) => BRIDGES.some((b) => Math.hypot(x - b.x, y - b.y) < 86);
+
+// The route ribbon from where you stand: project onto the nearest road
+// segment and draw only what is still ahead, never back over your shoulder.
+export function trimmedRoute(player, route) {
+  if (!route || route.length < 2) return route || [];
+  let best = { d: 1e18, i: 0, x: route[0][0], y: route[0][1] };
+  for (let i = 0; i + 1 < route.length; i++) {
+    const [ax, ay] = route[i], [bx, by] = route[i + 1];
+    const vx = bx - ax, vy = by - ay;
+    const t = Math.max(0, Math.min(1, ((player.x - ax) * vx + (player.y - ay) * vy) / (vx * vx + vy * vy || 1)));
+    const px = ax + vx * t, py = ay + vy * t;
+    const d = Math.hypot(player.x - px, player.y - py);
+    if (d < best.d) best = { d, i, x: px, y: py };
+  }
+  return [[player.x, player.y], [best.x, best.y], ...route.slice(best.i + 1)];
+}
 
 export function biomeAt(x, y) {
   if (isWater(x, y)) return 'water';
